@@ -1,0 +1,22 @@
+import { describe,it,expect } from 'vitest';
+import {demoFormula,verifyCertificate,searchCounts,assignmentFromChoices,evaluateClause,branchValueFromLane,gateKeyMap,keyScheme,keysFor,parseFormula,generateLevel} from './logic.js';
+describe('3-SAT evaluator',()=>{
+ it('accepts and rejects certificates using the complete formula',()=>{expect(verifyCertificate(demoFormula,{x1:true,x2:true,x3:false,x4:true}).satisfied).toBe(true);expect(verifyCertificate(demoFormula,{x1:false,x2:false,x3:true,x4:true}).satisfied).toBe(false);});
+ it('evaluates negation and disjunction correctly',()=>{expect(evaluateClause(demoFormula.clauses[0],{x1:false,x2:true,x3:false})).toBe(false);expect(evaluateClause(demoFormula.clauses[0],{x1:true,x2:true,x3:false})).toBe(true);});
+ it('maps route decisions to a consistent assignment',()=>expect(assignmentFromChoices({x1:'true',x2:'false'})).toEqual({x1:true,x2:false}));
+ it('maps the physical left and right branch to false and true',()=>{expect(branchValueFromLane(-.6)).toBe(false);expect(branchValueFromLane(.6)).toBe(true);expect(branchValueFromLane(0)).toBeNull();});
+ it('derives gate key colors from the literals and Boolean key mapping',()=>{expect(gateKeyMap(demoFormula).map(g=>g.map(k=>k.color))).toEqual([['Blue','Green','Orange'],['Red','Yellow','Cyan'],['Yellow','Brown','Pink']]);});
+ it('gives each key a distinct shape as well as a color',()=>{const shapes=Object.values(keyScheme).flatMap(pair=>[pair.false.shape,pair.true.shape]);expect(new Set(shapes).size).toBe(8);});
+ it('keeps displayed gate keys equivalent to clause truth for every assignment',()=>{for(let mask=0;mask<16;mask++){const assignment=Object.fromEntries(demoFormula.variables.map((v,i)=>[v,Boolean(mask&(1<<i))]));const result=verifyCertificate(demoFormula,assignment);const displayedGateOpen=gateKeyMap(demoFormula).map(keys=>keys.some(k=>assignment[k.variable]===k.value));expect(displayedGateOpen).toEqual(result.clauses.map(c=>c.satisfied));}});
+ it('parses a different formula into variable and clause structure',()=>{const f=parseFormula('(a OR !b) AND (NOT a OR c OR b)');expect(f.variables).toEqual(['a','b','c']);expect(f.clauses).toHaveLength(2);expect(f.clauses[0]).toHaveLength(2);expect(gateKeyMap(f)).toHaveLength(2);});
+ it('uses conventional AND precedence and rejects non-CNF expressions',()=>{expect(()=>parseFormula('x1 OR x2 AND x3')).toThrow(/3-CNF/);});
+ it('rejects clauses wider than three rather than truncating them',()=>expect(()=>parseFormula('(x1 OR x2 OR x3 OR x4)')).toThrow(/at most 3/));
+ it('generates the demo level with four intersections and three gates',()=>{const level=generateLevel(demoFormula);expect(level.intersections).toHaveLength(4);expect(level.gates).toHaveLength(3);});
+ it('generates matching intersection and gate counts from any supported formula',()=>{const level=generateLevel(parseFormula('(p OR !q) AND (r)'));expect(level.intersections).toHaveLength(3);expect(level.gates).toHaveLength(2);expect(level.finishRequiresAllGates).toBe(true);});
+ it('keeps generated gate acceptance equivalent to each clause for every assignment',()=>{const f=parseFormula('(p OR !q) AND (r OR q)');const level=generateLevel(f);for(let mask=0;mask<8;mask++){const a=Object.fromEntries(f.variables.map((v,i)=>[v,Boolean(mask&(1<<i))]));expect(level.gates.map(g=>g.keys.some(k=>a[k.variable]===k.value))).toEqual(verifyCertificate(f,a).clauses.map(c=>c.satisfied));}});
+ it('supports generated variable keys beyond the original four',()=>expect(keysFor('x5').false).toHaveProperty('icon'));
+ it('assigns distinct symbols across a 30-variable generated formula',()=>{const shapes=Array.from({length:30},(_,i)=>keysFor(`testvar_${i}`).false.shape);expect(new Set(shapes).size).toBe(30);});
+ it('detects a small unsatisfiable formula for every assignment',()=>{const f=parseFormula('(x1) AND (!x1)');expect([false,true].every(value=>!verifyCertificate(f,{x1:value}).satisfied)).toBe(true);});
+ it('counts leaves without enumerating assignments',()=>expect(searchCounts(40).assignments).toBe(1099511627776n));
+ it('returns clause-by-clause results and first failure',()=>{const r=verifyCertificate(demoFormula,{x1:false,x2:false,x3:true,x4:true});expect(r.clauses).toHaveLength(3);expect(r.firstFailed).toBe(3);});
+});
